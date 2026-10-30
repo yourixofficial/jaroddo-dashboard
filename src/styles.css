@@ -1,0 +1,186 @@
+/* Jaroddo dashboard — same palette as the Ionic app (src/theme/variables.css there). */
+
+:root {
+  --ink: #1a1a1a;
+  --ink-contrast: #ffffff;
+  --tan: #b8925a;
+  --tan-strong: #8a6a3b;
+  --bg: #f6f4f1;
+  --surface: #ffffff;
+  --surface-2: #efebe5;
+  --border: #e2ddd5;
+  --text: #1a1a1a;
+  --muted: #6f6a63;
+  --danger: #b3261e;
+  --danger-bg: #fbe9e7;
+  --success: #2e6b3a;
+  --success-bg: #e6f2e7;
+
+  --radius: 10px;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.05), 0 4px 16px rgb(0 0 0 / 0.04);
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #f2efea;
+    --ink-contrast: #1a1a1a;
+    --tan-strong: #d4b07a;
+    --bg: #121110;
+    --surface: #1c1b19;
+    --surface-2: #262421;
+    --border: #34312d;
+    --text: #f2efea;
+    --muted: #a39d94;
+    --danger: #f2b8b5;
+    --danger-bg: #3a1d1b;
+    --success: #a8d5ae;
+    --success-bg: #1d3320;
+    --shadow: none;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { margin: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.5 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: inherit; }
+img { display: block; max-width: 100%; }
+
+h1, h2, h3 { margin: 0; line-height: 1.2; font-weight: 600; }
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.15rem; }
+
+.wordmark {
+  font-weight: 500;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+
+/* ── Page scaffolding ─────────────────────────────── */
+.page { max-width: 1100px; margin: 0 auto; padding: 32px 24px 64px; }
+.page-header {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between;
+  gap: 16px; margin-bottom: 24px;
+}
+.page-header p { margin: 4px 0 0; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.card-body { padding: 20px; }
+
+.section { margin-top: 40px; }
+.section-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px;
+}
+
+/* ── Buttons ──────────────────────────────────────── */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 40px; padding: 0 16px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); color: var(--text);
+  font: inherit; font-weight: 500; text-decoration: none;
+  cursor: pointer; white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+}
+.btn:hover { background: var(--surface-2); }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn:focus-visible, .input:focus-visible { outline: 2px solid var(--tan); outline-offset: 2px; }
+.btn-primary { background: var(--ink); border-color: var(--ink); color: var(--ink-contrast); }
+.btn-primary:hover { background: var(--ink); opacity: 0.88; }
+.btn-danger { color: var(--danger); }
+.btn-danger:hover { background: var(--danger-bg); border-color: var(--danger); }
+.btn-ghost { border-color: transparent; background: transparent; }
+.btn-sm { min-height: 32px; padding: 0 10px; font-size: 0.85rem; }
+
+/* ── Forms ────────────────────────────────────────── */
+.form { display: grid; gap: 16px; }
+.form-row { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.field { display: grid; gap: 6px; }
+.field > span { font-size: 0.85rem; font-weight: 500; }
+.field .hint { font-size: 0.8rem; color: var(--muted); }
+
+.input {
+  width: 100%; min-height: 40px; padding: 8px 12px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); color: var(--text); font: inherit;
+}
+textarea.input { min-height: 96px; resize: vertical; }
+
+.check { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.check input { width: 18px; height: 18px; accent-color: var(--ink); }
+
+.form-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.form-actions .spacer { flex: 1; }
+
+/* ── Feedback ─────────────────────────────────────── */
+.alert { padding: 10px 14px; border-radius: 8px; font-size: 0.9rem; }
+.alert-error { background: var(--danger-bg); color: var(--danger); }
+.alert-success { background: var(--success-bg); color: var(--success); }
+
+.badge {
+  display: inline-block; padding: 2px 8px; border-radius: 999px;
+  font-size: 0.75rem; font-weight: 600; letter-spacing: 0.02em;
+  background: var(--surface-2); color: var(--muted);
+}
+.badge-live { background: var(--success-bg); color: var(--success); }
+.badge-admin { background: var(--ink); color: var(--ink-contrast); }
+
+.empty {
+  padding: 48px 24px; text-align: center; color: var(--muted);
+  border: 1px dashed var(--border); border-radius: var(--radius);
+}
+
+/* ── Image grids ──────────────────────────────────── */
+.grid { display: grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+
+.tile { overflow: hidden; text-decoration: none; display: flex; flex-direction: column; }
+.tile-image {
+  aspect-ratio: 4 / 5; width: 100%; object-fit: cover;
+  background: var(--surface-2);
+}
+.tile-placeholder { display: grid; place-items: center; color: var(--muted); font-size: 0.85rem; }
+.tile-body { padding: 12px 14px 14px; display: grid; gap: 4px; flex: 1; }
+.tile-title { font-weight: 600; }
+.tile-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+a.tile:hover { border-color: var(--tan); }
+
+/* ── Tables ───────────────────────────────────────── */
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 12px 16px; text-align: left; border-bottom: 1px solid var(--border); }
+th { font-size: 0.8rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+tr:last-child td { border-bottom: 0; }
+td.actions { text-align: right; white-space: nowrap; }
+
+/* ── Dialog ───────────────────────────────────────── */
+dialog {
+  width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px);
+  padding: 0; border: 1px solid var(--border); border-radius: 14px;
+  background: var(--surface); color: var(--text);
+}
+dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+
+@media (max-width: 640px) {
+  .page { padding: 20px 16px 48px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  th, td { padding: 10px 12px; }
+}
