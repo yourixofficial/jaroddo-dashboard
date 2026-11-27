@@ -13,10 +13,12 @@
 
   <div v-else class="shell">
     <header class="topbar">
-      <RouterLink to="/collections" class="wordmark">Jaroddo</RouterLink>
+      <RouterLink to="/collections" class="home" aria-label="JaRoddo dashboard"><BrandLogo /></RouterLink>
       <nav>
         <RouterLink to="/collections">Collections</RouterLink>
         <RouterLink to="/updates">Updates</RouterLink>
+        <RouterLink to="/stock">Stock</RouterLink>
+        <RouterLink to="/orders">Orders</RouterLink>
         <RouterLink to="/users">Users</RouterLink>
       </nav>
       <div class="account">
@@ -35,6 +37,7 @@ import { watch } from 'vue';
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router';
 import { useAuth } from '@/lib/auth';
 import { isConfigured } from '@/lib/supabase';
+import BrandLogo from '@/components/BrandLogo.vue';
 
 const route = useRoute();
 const router = useRouter();
@@ -57,6 +60,7 @@ async function handleSignOut() {
   padding: 0 24px; height: 60px;
   background: var(--surface); border-bottom: 1px solid var(--border);
 }
+.home { text-decoration: none; display: flex; }
 nav { display: flex; gap: 4px; flex: 1; }
 nav a {
   padding: 8px 12px; border-radius: 8px;
@@ -69,7 +73,6 @@ nav a.router-link-active { color: var(--text); background: var(--surface-2); }
 @media (max-width: 640px) {
   /* Brand + sign out on the first row, tabs on a second row. */
   .topbar { flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; height: auto; padding: 10px 16px 6px; }
-  .wordmark { letter-spacing: 0.2em; font-size: 0.9rem; }
   nav { order: 3; flex-basis: 100%; margin: 0 -8px; }
   nav a { padding: 6px 8px; font-size: 0.9rem; }
   .email { display: none; }

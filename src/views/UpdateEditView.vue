@@ -29,7 +29,7 @@
             </label>
             <label class="field">
               <span>Author</span>
-              <input v-model.trim="form.author" class="input" required placeholder="Studio Jaroddo" />
+              <input v-model.trim="form.author" class="input" required placeholder="Studio JaRoddo" />
             </label>
           </div>
 
@@ -89,7 +89,7 @@ const isNew = computed(() => props.id === 'new');
 const EMPTY = {
   title: '',
   category: 'News' as UpdateCategory,
-  author: 'Studio Jaroddo',
+  author: 'Studio JaRoddo',
   summary: '',
   body: '',
   image: null as string | null,

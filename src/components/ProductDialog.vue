@@ -22,12 +22,24 @@
         <label class="field">
           <span>Sizes</span>
           <input v-model="form.sizes" class="input" placeholder="S, M, L, XL" />
-          <span class="hint">Separate with commas.</span>
+          <span class="hint">Separate with commas. Stock per size is set on the Stock page.</span>
         </label>
         <label class="field">
           <span>Colours</span>
           <input v-model="form.colors" class="input" placeholder="Black, Camel" />
           <span class="hint">Separate with commas.</span>
+        </label>
+      </div>
+
+      <div class="form-row logo-row">
+        <label class="check">
+          <input v-model="form.allow_logo" type="checkbox" />
+          <span>Customers can add their own logo</span>
+        </label>
+        <label v-if="form.allow_logo" class="field">
+          <span>Extra for a logo (€)</span>
+          <input v-model="form.logo_fee" class="input" inputmode="decimal" placeholder="0,00" />
+          <span class="hint">Added to the price of each piece with a logo.</span>
         </label>
       </div>
 
@@ -39,7 +51,7 @@
       <div class="field">
         <span>Photos</span>
         <ImageGallery v-model="form.images" @uploading="uploading = $event" />
-        <span class="hint">The first photo is the main one. Max 5 MB each.</span>
+        <span class="hint">The first photo is the main one. Large photos are resized automatically.</span>
       </div>
 
       <p v-if="error" class="alert alert-error">{{ error }}</p>
@@ -74,6 +86,8 @@ const form = reactive({
   description: '',
   images: [] as string[],
   sort_order: 0,
+  allow_logo: true,
+  logo_fee: '',
 });
 const saving = ref(false);
 const uploading = ref(false);
@@ -98,6 +112,8 @@ watch(
     form.description = p?.description ?? '';
     form.images = originalImages();
     form.sort_order = p?.sort_order ?? props.nextPosition;
+    form.allow_logo = p?.allow_logo ?? true;
+    form.logo_fee = p?.logo_fee ? Number(p.logo_fee).toFixed(2).replace('.', ',') : '';
     error.value = '';
   },
 );
@@ -106,6 +122,11 @@ async function save() {
   const price = parsePrice(form.price);
   if (price !== null && (Number.isNaN(price) || price < 0)) {
     error.value = 'Enter a valid price, e.g. 480 or 129,95.';
+    return;
+  }
+  const logoFee = parsePrice(form.logo_fee) ?? 0;
+  if (Number.isNaN(logoFee) || logoFee < 0) {
+    error.value = 'Enter a valid logo price, e.g. 10 or 7,50.';
     return;
   }
 
@@ -120,6 +141,8 @@ async function save() {
       colors: parseList(form.colors),
       description: form.description.trim() || null,
       sort_order: Number(form.sort_order) || 0,
+      allow_logo: form.allow_logo,
+      logo_fee: form.allow_logo ? logoFee : 0,
     };
 
     let productId = props.product?.id;
@@ -151,3 +174,7 @@ async function save() {
   }
 }
 </script>
+
+<style scoped>
+.logo-row { align-items: center; }
+</style>

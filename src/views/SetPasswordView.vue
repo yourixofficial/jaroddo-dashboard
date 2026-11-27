@@ -2,20 +2,20 @@
   <div class="center">
     <div class="card card-body form box">
       <div class="brand">
-        <span class="wordmark">Jaroddo</span>
+        <BrandLogo large />
       </div>
 
       <p v-if="checking" class="muted">Checking your link…</p>
 
       <template v-else-if="done">
         <h2>Password saved</h2>
-        <p class="muted">You can now sign in to the Jaroddo app with your email address and new password.</p>
+        <p class="muted">You can now sign in to the JaRoddo app with your email address and new password.</p>
         <RouterLink v-if="isAdmin" to="/collections" class="btn btn-primary">Go to the dashboard</RouterLink>
       </template>
 
       <template v-else-if="!session">
         <h2>This link has expired</h2>
-        <p class="muted">Links in invitation and reset emails can only be used once and expire after a while. Ask Jaroddo for a new one.</p>
+        <p class="muted">Links in invitation and reset emails can only be used once and expire after a while. Ask JaRoddo for a new one.</p>
       </template>
 
       <form v-else class="form" @submit.prevent="submit">
@@ -42,6 +42,7 @@
 </template>
 
 <script setup lang="ts">
+import BrandLogo from '@/components/BrandLogo.vue';
 import { onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';
 import { supabase } from '@/lib/supabase';
@@ -86,5 +87,4 @@ async function submit() {
 .center { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
 .box { width: min(400px, 100%); padding: 32px; }
 .brand { text-align: center; margin-bottom: 8px; }
-.brand .wordmark { font-size: 1.4rem; }
 </style>

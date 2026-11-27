@@ -2,7 +2,7 @@
   <div class="login">
     <form class="card card-body form" @submit.prevent="submit">
       <div class="brand">
-        <span class="wordmark">Jaroddo</span>
+        <BrandLogo large />
         <p class="muted small">Dashboard</p>
       </div>
 
@@ -27,6 +27,7 @@
 </template>
 
 <script setup lang="ts">
+import BrandLogo from '@/components/BrandLogo.vue';
 import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuth } from '@/lib/auth';
@@ -80,6 +81,5 @@ async function forgot() {
 .login { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
 form { width: min(380px, 100%); padding: 32px; }
 .brand { text-align: center; margin-bottom: 8px; }
-.brand .wordmark { font-size: 1.4rem; }
 .brand p { margin: 4px 0 0; letter-spacing: 0.1em; text-transform: uppercase; }
 </style>

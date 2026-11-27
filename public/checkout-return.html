@@ -1,0 +1,59 @@
+<!doctype html>
+<!--
+  Stripe sends customers here after paying (or cancelling) in the JaRoddo app.
+  This page hands them back to the app via the jaroddo:// link registered in AndroidManifest.xml.
+  Used by the create-payment Edge Function (RETURN_PAGE).
+-->
+<html lang="nl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>JaRoddo</title>
+  <link rel="icon" href="/favicon.png" />
+  <style>
+    :root { --bg: #f6f4f1; --text: #1a1a1a; --muted: #6f6a63; --ink: #1a1a1a; --ink-contrast: #fff; }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #121110; --text: #f2efea; --muted: #a39d94; --ink: #f2efea; --ink-contrast: #1a1a1a; }
+    }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center;
+      background: var(--bg); color: var(--text);
+      font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      text-align: center; padding: 24px; box-sizing: border-box;
+    }
+    .brand { display: grid; justify-items: center; gap: 10px; margin-bottom: 24px; }
+    .brand img { width: 64px; height: 64px; border-radius: 14px; }
+    @font-face { font-family: 'Chopsic'; src: url('/fonts/chopsic.ttf') format('truetype'); font-display: block; }
+    .brand span { font-family: 'Chopsic', sans-serif; font-size: 1.2rem; color: #9f0000; }
+    @media (prefers-color-scheme: dark) { .brand span { color: #e0645c; } }
+    h1 { font-size: 1.3rem; margin: 0 0 8px; }
+    p { color: var(--muted); margin: 0 0 24px; }
+    a.btn {
+      display: inline-block; padding: 12px 24px; border-radius: 8px;
+      background: var(--ink); color: var(--ink-contrast); text-decoration: none; font-weight: 500;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand"><img src="/favicon.png" alt="" /><span>JaRoddo</span></div>
+    <h1 id="title">Back to the app…</h1>
+    <p id="text">If the JaRoddo app doesn't open by itself, tap the button below.</p>
+    <a id="open" class="btn" href="jaroddo://checkout/return">Return to the app</a>
+  </main>
+  <script>
+    (function () {
+      var params = new URLSearchParams(location.search);
+      var order = params.get('order') || '';
+      var canceled = params.get('canceled') === '1';
+      if (!/^[0-9a-f-]{36}$/i.test(order)) order = '';
+      if (canceled) document.getElementById('title').textContent = 'Payment not completed';
+
+      var link = 'jaroddo://checkout/return' + (order ? '?order=' + order + (canceled ? '&canceled=1' : '') : '');
+      document.getElementById('open').href = link;
+      location.replace(link);
+    })();
+  </script>
+</body>
+</html>

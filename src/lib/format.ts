@@ -28,3 +28,11 @@ export function errorMessage(err: unknown): string {
   if (err && typeof err === 'object' && 'message' in err) return String(err.message);
   return 'Something went wrong. Please try again.';
 }
+
+const dateTime = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+});
+
+export function formatDateTime(iso: string): string {
+  return dateTime.format(new Date(iso));
+}

@@ -58,5 +58,72 @@ export interface Product {
   sizes: string[];
   colors: string[];
   sort_order: number;
+  /** When true, only what's in product_stock can be ordered. */
+  track_stock: boolean;
+  /** Customers may upload their own logo to have printed on it. */
+  allow_logo: boolean;
+  /** Euros added per piece when a customer adds their own logo. */
+  logo_fee: number;
   product_images: ProductImage[];
+}
+
+export interface StockRow {
+  product_id: string;
+  /** '' when the product has no sizes / colours. */
+  size: string;
+  color: string;
+  quantity: number;
+}
+
+export const ORDER_STATUSES = ['pending', 'paid', 'failed', 'canceled', 'expired', 'shipped', 'completed'] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+export interface OrderItem {
+  id: string;
+  order_id: string;
+  product_id: string | null;
+  product_name: string;
+  size: string | null;
+  color: string | null;
+  unit_price: number;
+  quantity: number;
+  /** Path in the private customer-logos bucket. */
+  logo_path: string | null;
+  logo_placement: string | null;
+}
+
+export interface Order {
+  id: string;
+  order_number: number;
+  user_id: string | null;
+  email: string;
+  status: OrderStatus;
+  delivery_method: 'shipping' | 'pickup';
+  full_name: string;
+  phone: string | null;
+  street: string | null;
+  postal_code: string | null;
+  city: string | null;
+  country: string | null;
+  note: string | null;
+  subtotal: number;
+  shipping_cost: number;
+  total: number;
+  stripe_session_id: string | null;
+  stripe_payment_intent: string | null;
+  payment_method: string | null;
+  created_at: string;
+  paid_at: string | null;
+  fulfilled_at: string | null;
+  order_items: OrderItem[];
+}
+
+export interface ShopSettings {
+  id: number;
+  shipping_fee: number;
+  /** Null = shipping is never free. */
+  free_shipping_from: number | null;
+  pickup_enabled: boolean;
+  pickup_address: string;
+  updated_at: string;
 }

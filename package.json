@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Jaroddo admin dashboard — manage collections, clothing and app users (Vue + Supabase)",
+  "description": "JaRoddo admin dashboard — manage collections, clothing and app users (Vue + Supabase)",
   "engines": {
     "node": ">=20.19.0"
   },
