@@ -24,6 +24,9 @@ export const STATUS_BADGE: Record<OrderStatus, string> = {
 const METHODS: Record<string, string> = {
   ideal: 'iDEAL', card: 'Card', bancontact: 'Bancontact', paypal: 'PayPal', apple_pay: 'Apple Pay',
   google_pay: 'Google Pay', klarna: 'Klarna', link: 'Link', sepa_debit: 'SEPA Direct Debit',
+  // Mollie's names
+  creditcard: 'Card', applepay: 'Apple Pay', googlepay: 'Google Pay', banktransfer: 'Bank transfer',
+  directdebit: 'SEPA Direct Debit', klarnapaylater: 'Klarna', riverty: 'Riverty', in3: 'iDEAL in3',
 };
 
 export function paymentMethodLabel(m: string | null): string {

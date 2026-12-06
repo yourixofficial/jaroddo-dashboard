@@ -51,12 +51,19 @@ export function publicUrl(path: string): string {
   return supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
 }
 
+export type ImageFolder = 'collections' | 'products' | 'updates' | 'branding';
+/** Logos and icons are uploaded as they are (sharp edges, transparency); keep them small. */
+const MAX_BRANDING_BYTES = 5 * 1024 * 1024;
+
 /** Upload an image to the public bucket and return its storage path. */
-export async function uploadImage(file: File, folder: 'collections' | 'products' | 'updates'): Promise<string> {
+export async function uploadImage(file: File, folder: ImageFolder): Promise<string> {
   if (!file.type.startsWith('image/')) throw new Error(`"${file.name}" is not an image.`);
   if (file.size > MAX_BYTES) throw new Error(`"${file.name}" is larger than 20 MB.`);
+  if (folder === 'branding' && file.size > MAX_BRANDING_BYTES) throw new Error(`"${file.name}" is larger than 5 MB.`);
 
-  const { blob, ext } = await shrink(file);
+  const { blob, ext } = folder === 'branding'
+    ? { blob: file as Blob, ext: (file.name.split('.').pop() || 'png').toLowerCase() }
+    : await shrink(file);
   if (blob.size > MAX_BYTES) throw new Error(`"${file.name}" is still larger than 20 MB after resizing.`);
   const path = `${folder}/${crypto.randomUUID()}.${ext}`;
 

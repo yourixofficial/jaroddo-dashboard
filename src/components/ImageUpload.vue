@@ -6,15 +6,15 @@
     @dragleave.prevent="dragging = false"
     @drop.prevent="onDrop"
   >
-    <img v-if="modelValue" :src="publicUrl(modelValue)" alt="" class="preview" :style="{ aspectRatio: aspect }" />
-    <div v-else class="preview placeholder" :style="{ aspectRatio: aspect }">
+    <img v-if="modelValue" :src="publicUrl(modelValue)" alt="" class="preview" :style="{ aspectRatio: aspect, objectFit: fit, background: previewBg }" />
+    <div v-else class="preview placeholder" :style="{ aspectRatio: aspect, background: previewBg }">
       <span>{{ uploading ? 'Uploading…' : 'Drop an image here' }}</span>
     </div>
 
     <div class="controls">
       <label class="btn btn-sm" :class="{ disabled: uploading }">
         {{ modelValue ? 'Replace' : 'Choose image' }}
-        <input type="file" accept="image/*" hidden :disabled="uploading" @change="onPick" />
+        <input type="file" :accept="accept" hidden :disabled="uploading" @change="onPick" />
       </label>
       <button v-if="modelValue" type="button" class="btn btn-sm btn-ghost" :disabled="uploading" @click="emit('update:modelValue', null)">
         Remove
@@ -26,12 +26,21 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import { publicUrl, uploadImage } from '@/lib/storage';
+import { publicUrl, uploadImage, type ImageFolder } from '@/lib/storage';
 import { errorMessage } from '@/lib/format';
 
 const props = withDefaults(
-  defineProps<{ modelValue: string | null; folder: 'collections' | 'products' | 'updates'; aspect?: string }>(),
-  { aspect: '4 / 5' },
+  defineProps<{
+    modelValue: string | null;
+    folder: ImageFolder;
+    aspect?: string;
+    /** 'contain' for logos, so nothing is cut off. */
+    fit?: 'cover' | 'contain';
+    accept?: string;
+    /** Background behind the preview, e.g. dark for a dark-mode logo. */
+    previewBg?: string;
+  }>(),
+  { aspect: '4 / 5', fit: 'cover', accept: 'image/*', previewBg: undefined },
 );
 const emit = defineEmits<{ 'update:modelValue': [path: string | null]; uploading: [busy: boolean] }>();
 

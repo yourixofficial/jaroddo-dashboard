@@ -25,7 +25,41 @@
     <p v-if="error" class="alert alert-error">{{ error }}</p>
     <p v-else-if="loading" class="muted">Loading…</p>
 
-    <div v-else class="card table-wrap">
+    <section v-if="!loading && pending.length" class="section pending">
+      <div class="section-header">
+        <div>
+          <h2>Waiting for approval <span class="badge badge-pending">{{ pending.length }}</span></h2>
+          <p class="muted small">
+            These customers created an account in the app. They can sign in and order once you approve them.
+          </p>
+        </div>
+      </div>
+      <div class="card table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th>Email</th>
+              <th>Signed up</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="u in pending" :key="u.id">
+              <td>{{ u.full_name || '—' }}</td>
+              <td>{{ u.email || '—' }}</td>
+              <td class="muted">{{ formatDate(u.created_at) }}</td>
+              <td class="actions">
+                <button class="btn btn-sm btn-primary" :disabled="busyId === u.id" @click="approve(u)">Approve</button>
+                <button class="btn btn-sm btn-danger" :disabled="busyId === u.id" @click="reject(u)">Reject</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div v-if="!loading && !error" class="card table-wrap">
       <table>
         <thead>
           <tr>
@@ -38,7 +72,7 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="u in users" :key="u.id" :class="{ inactive: !u.active }">
+          <tr v-for="u in approvedUsers" :key="u.id" :class="{ inactive: !u.active }">
             <td>{{ u.full_name || '—' }}</td>
             <td>{{ u.email || '—' }}</td>
             <td>
@@ -130,6 +164,7 @@ import { supabase } from '@/lib/supabase';
 import { adminUsers } from '@/lib/adminUsers';
 import { useAuth } from '@/lib/auth';
 import { errorMessage, formatDate } from '@/lib/format';
+import { refreshPendingCount } from '@/lib/pendingUsers';
 import type { Profile, Role } from '@/types';
 
 const { profile } = useAuth();
@@ -137,6 +172,12 @@ const { profile } = useAuth();
 const users = ref<Profile[]>([]);
 const loading = ref(true);
 const error = ref('');
+const busyId = ref<string | null>(null);
+
+// Sign-ups from the app wait in their own list until approved. (`approved` is missing
+// only if setup.sql hasn't been re-run yet; treat those accounts as approved.)
+const pending = computed(() => users.value.filter((u) => u.approved === false));
+const approvedUsers = computed(() => users.value.filter((u) => u.approved !== false));
 
 const dialog = ref<'create' | 'edit' | null>(null);
 const editingId = ref<string | null>(null);
@@ -165,6 +206,33 @@ async function load() {
   if (err) error.value = errorMessage(err);
   else users.value = data as Profile[];
   loading.value = false;
+  refreshPendingCount();
+}
+
+async function approve(user: Profile) {
+  busyId.value = user.id;
+  try {
+    // Activating a pending account approves it (see the admin-users function).
+    await adminUsers({ action: 'update', id: user.id, active: true });
+    await load();
+  } catch (err) {
+    alert(errorMessage(err));
+  } finally {
+    busyId.value = null;
+  }
+}
+
+async function reject(user: Profile) {
+  if (!confirm(`Reject ${user.email ?? 'this sign-up'}? The account will be deleted.`)) return;
+  busyId.value = user.id;
+  try {
+    await adminUsers({ action: 'delete', id: user.id });
+    await load();
+  } catch (err) {
+    alert(errorMessage(err));
+  } finally {
+    busyId.value = null;
+  }
 }
 
 onMounted(load);
@@ -223,6 +291,7 @@ async function remove(user: Profile) {
   try {
     await adminUsers({ action: 'delete', id: user.id });
     users.value = users.value.filter((u) => u.id !== user.id);
+    refreshPendingCount();
   } catch (err) {
     alert(errorMessage(err));
   }
@@ -242,4 +311,6 @@ async function copyNotice() {
 .method { border: 0; padding: 0; margin: 0; gap: 8px; }
 tr.inactive td:not(.actions) { opacity: 0.55; }
 code { font-size: 0.9em; }
+.section.pending { margin-top: 0; margin-bottom: 28px; }
+.pending h2 { display: flex; align-items: center; gap: 8px; }
 </style>

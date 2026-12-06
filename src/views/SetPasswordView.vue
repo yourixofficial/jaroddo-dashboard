@@ -9,13 +9,13 @@
 
       <template v-else-if="done">
         <h2>Password saved</h2>
-        <p class="muted">You can now sign in to the JaRoddo app with your email address and new password.</p>
+        <p class="muted">You can now sign in to the {{ companyName }} app with your email address and new password.</p>
         <RouterLink v-if="isAdmin" to="/collections" class="btn btn-primary">Go to the dashboard</RouterLink>
       </template>
 
       <template v-else-if="!session">
         <h2>This link has expired</h2>
-        <p class="muted">Links in invitation and reset emails can only be used once and expire after a while. Ask JaRoddo for a new one.</p>
+        <p class="muted">Links in invitation and reset emails can only be used once and expire after a while. Ask {{ companyName }} for a new one.</p>
       </template>
 
       <form v-else class="form" @submit.prevent="submit">
@@ -42,6 +42,7 @@
 </template>
 
 <script setup lang="ts">
+import { companyName } from '@/lib/branding';
 import BrandLogo from '@/components/BrandLogo.vue';
 import { onMounted, ref } from 'vue';
 import { RouterLink } from 'vue-router';

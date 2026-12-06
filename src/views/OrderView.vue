@@ -47,12 +47,22 @@
                     {{ [item.size && `Size ${item.size}`, item.color].filter(Boolean).join(' · ') }}
                   </div>
                   <div v-if="item.logo_path" class="logo">
-                    <a v-if="logoUrls[item.logo_path]" :href="logoUrls[item.logo_path]" target="_blank" rel="noopener" class="logo-preview">
+                    <button
+                      v-if="item.logo_layout" type="button" class="mockup-btn"
+                      title="Show larger" @click="enlarged = item"
+                    >
+                      <LogoMockup :layout="item.logo_layout" :logo="logoUrls[item.logo_path]" />
+                    </button>
+                    <a v-else-if="logoUrls[item.logo_path]" :href="logoUrls[item.logo_path]" target="_blank" rel="noopener" class="logo-preview">
                       <img :src="logoUrls[item.logo_path]" alt="Customer logo" />
                     </a>
-                    <div v-else class="logo-preview" />
                     <div class="small">
-                      <strong>Own logo</strong> · {{ item.logo_placement }}<br />
+                      <strong>Own logo</strong>
+                      <template v-if="item.logo_layout">
+                        <br />{{ describeLayout(item.logo_layout) }}
+                        <br /><button type="button" class="link" @click="enlarged = item">Show larger</button> ·
+                      </template>
+                      <template v-else-if="item.logo_placement"> · {{ item.logo_placement }}<br /></template>
                       <a v-if="logoDownloads[item.logo_path]" :href="logoDownloads[item.logo_path]">Download PNG</a>
                       <span v-else class="muted">Logo not available</span>
                     </div>
@@ -63,6 +73,10 @@
               <tr>
                 <td class="muted">Subtotal</td>
                 <td class="num">{{ formatPrice(order.subtotal) }}</td>
+              </tr>
+              <tr v-if="Number(order.discount) > 0">
+                <td class="muted">First-order discount</td>
+                <td class="num">−{{ formatPrice(order.discount) }}</td>
               </tr>
               <tr>
                 <td class="muted">{{ order.delivery_method === 'pickup' ? 'Pickup' : 'Shipping' }}</td>
@@ -95,23 +109,47 @@
             <dl>
               <dt>Method</dt><dd>{{ paymentMethodLabel(order.payment_method) }}</dd>
               <dt>Paid at</dt><dd>{{ order.paid_at ? formatDateTime(order.paid_at) : '—' }}</dd>
-              <dt>Stripe payment</dt>
-              <dd class="mono">
-                <a v-if="order.stripe_payment_intent" :href="`https://dashboard.stripe.com/payments/${order.stripe_payment_intent}`" target="_blank" rel="noopener">{{ order.stripe_payment_intent }}</a>
-                <template v-else>—</template>
-              </dd>
+              <template v-if="order.payment_provider === 'mollie'">
+                <dt>Mollie payment</dt>
+                <dd class="mono">
+                  <a v-if="order.mollie_payment_id" :href="`https://my.mollie.com/dashboard/payments/${order.mollie_payment_id}`" target="_blank" rel="noopener">{{ order.mollie_payment_id }}</a>
+                  <template v-else>—</template>
+                </dd>
+              </template>
+              <template v-else>
+                <dt>Stripe payment</dt>
+                <dd class="mono">
+                  <a v-if="order.stripe_payment_intent" :href="`https://dashboard.stripe.com/payments/${order.stripe_payment_intent}`" target="_blank" rel="noopener">{{ order.stripe_payment_intent }}</a>
+                  <template v-else>—</template>
+                </dd>
+              </template>
               <template v-if="order.fulfilled_at">
                 <dt>{{ order.status === 'shipped' ? 'Shipped at' : 'Completed at' }}</dt>
                 <dd>{{ formatDateTime(order.fulfilled_at) }}</dd>
               </template>
             </dl>
-            <p class="muted small">Refunds are done in your Stripe dashboard (open the payment above).</p>
+            <p class="muted small">Refunds are done in your {{ order.payment_provider === 'mollie' ? 'Mollie' : 'Stripe' }} dashboard (open the payment above).</p>
           </div>
         </div>
       </div>
     </template>
 
     <div v-else class="empty">This order could not be found.</div>
+
+    <BaseDialog :open="!!enlarged" title="Logo placement" @close="enlarged = null">
+      <div v-if="enlarged?.logo_layout && enlarged.logo_path" class="enlarged">
+        <LogoMockup :layout="enlarged.logo_layout" :logo="logoUrls[enlarged.logo_path]" />
+        <p class="small">
+          <strong>{{ enlarged.quantity }} × {{ enlarged.product_name }}</strong>
+          <template v-if="enlarged.size || enlarged.color"> · {{ [enlarged.size, enlarged.color].filter(Boolean).join(' · ') }}</template>
+          <br />{{ describeLayout(enlarged.logo_layout) }}
+        </p>
+        <div class="form-actions">
+          <a v-if="logoDownloads[enlarged.logo_path]" :href="logoDownloads[enlarged.logo_path]" class="btn">Download PNG</a>
+          <button type="button" class="btn btn-primary" @click="enlarged = null">Close</button>
+        </div>
+      </div>
+    </BaseDialog>
   </div>
 </template>
 
@@ -121,7 +159,9 @@ import { RouterLink } from 'vue-router';
 import { supabase } from '@/lib/supabase';
 import { errorMessage, formatDateTime, formatPrice } from '@/lib/format';
 import { paymentMethodLabel, STATUS_BADGE, STATUS_LABELS } from '@/lib/orders';
-import type { Order, OrderStatus } from '@/types';
+import type { LogoLayout, Order, OrderItem, OrderStatus } from '@/types';
+import BaseDialog from '@/components/BaseDialog.vue';
+import LogoMockup from '@/components/LogoMockup.vue';
 
 const props = defineProps<{ id: string }>();
 
@@ -134,6 +174,20 @@ const actionError = ref('');
 const logoUrls = ref<Record<string, string>>({});
 const logoDownloads = ref<Record<string, string>>({});
 const LINK_VALID_SECONDS = 60 * 60;
+const enlarged = ref<OrderItem | null>(null);
+
+/** Plain-language version of the layout, for the person printing it. */
+function describeLayout(l: LogoLayout): string {
+  const pct = (n: number) => `${Math.round(n * 100)}%`;
+  const across = l.x < 0.42 ? 'left of centre' : l.x > 0.58 ? 'right of centre' : 'centred';
+  const parts = [
+    `${across} (${pct(l.x)} from left, ${pct(l.y)} from top)`,
+    `${pct(l.width)} of the photo width`,
+  ];
+  if (l.rotation) parts.push(`rotated ${Math.round(l.rotation)}°`);
+  if (!l.image) parts.push('product had no photo');
+  return parts.join(' · ');
+}
 
 async function loadLogos(o: Order) {
   const paths = [...new Set(o.order_items.map((i) => i.logo_path).filter((p): p is string => !!p))];
@@ -177,7 +231,15 @@ h2 { margin-bottom: 12px; }
 .items td { padding: 10px 0; }
 .num { text-align: right; white-space: nowrap; }
 .address { line-height: 1.6; margin: 0; }
-.logo { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.logo { display: flex; align-items: flex-start; gap: 12px; margin-top: 8px; }
+.mockup-btn {
+  flex: none; width: 120px; padding: 0; border: 1px solid var(--border); border-radius: 9px;
+  background: none; cursor: zoom-in;
+}
+.mockup-btn:hover { border-color: var(--tan); }
+.link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.enlarged { display: grid; gap: 12px; }
+.enlarged p { margin: 0; line-height: 1.5; }
 .logo-preview {
   display: grid; place-items: center; flex: none;
   width: 72px; height: 72px; padding: 6px; border-radius: 8px; border: 1px solid var(--border);

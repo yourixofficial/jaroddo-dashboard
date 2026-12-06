@@ -1,4 +1,4 @@
--- JaRoddo — database setup
+-- Getsuyoubi — database setup (one Supabase project per client)
 -- Run in Supabase → SQL Editor → New query → paste everything → Run.
 --
 -- Safe to run more than once, and safe whether or not you already ran the SQL from the
@@ -47,6 +47,9 @@ create table if not exists public.profiles (
 -- The dashboard's user list shows email addresses, so keep a copy on the profile.
 alter table public.profiles add column if not exists email text;
 alter table public.profiles add column if not exists active boolean not null default true;
+-- False while an account the customer created themselves in the app waits for an admin.
+-- (Pending accounts also have active = false, so they can't use anything yet.)
+alter table public.profiles add column if not exists approved boolean not null default true;
 alter table public.profiles alter column full_name drop not null;
 alter table public.profiles alter column role set default 'customer';
 alter table public.profiles drop constraint if exists profiles_role_check;
@@ -100,6 +103,31 @@ returns boolean language sql stable security definer set search_path = public as
   select exists (select 1 from profiles where id = auth.uid() and role = 'admin' and active);
 $$;
 
+-- An approved, active account. Accounts waiting for approval can sign up but see nothing.
+create or replace function public.is_member()
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from profiles where id = auth.uid() and active);
+$$;
+
+-- Customers can create their own account in the app. It starts as "waiting for approval";
+-- an admin approves it in the dashboard (Users). Accounts made by an admin (admin-users
+-- function) are approved straight away: that function overwrites this row.
+create or replace function public.handle_signup()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into profiles (id, email, full_name, role, active, approved)
+  values (new.id, new.email, nullif(left(trim(new.raw_user_meta_data ->> 'full_name'), 120), ''),
+          'customer', false, false)
+  on conflict (id) do nothing;
+  return new;
+end $$;
+revoke execute on function public.handle_signup() from public, anon, authenticated;
+
+drop trigger if exists on_auth_user_signup on auth.users;
+create trigger on_auth_user_signup
+  after insert on auth.users
+  for each row execute function public.handle_signup();
+
 alter table public.profiles       enable row level security;
 alter table public.collections    enable row level security;
 alter table public.products       enable row level security;
@@ -121,14 +149,14 @@ create policy "admin manages profiles" on public.profiles for all to authenticat
 
 drop policy if exists "read published collections" on public.collections;
 create policy "read published collections" on public.collections for select to authenticated
-  using (published or public.is_admin());
+  using ((published and public.is_member()) or public.is_admin());
 drop policy if exists "admin manages collections" on public.collections;
 create policy "admin manages collections" on public.collections for all to authenticated
   using (public.is_admin()) with check (public.is_admin());
 
 drop policy if exists "read products" on public.products;
 create policy "read products" on public.products for select to authenticated
-  using (public.is_admin() or exists (
+  using (public.is_admin() or public.is_member() and exists (
     select 1 from public.collections c where c.id = collection_id and c.published));
 drop policy if exists "admin manages products" on public.products;
 create policy "admin manages products" on public.products for all to authenticated
@@ -136,7 +164,7 @@ create policy "admin manages products" on public.products for all to authenticat
 
 drop policy if exists "read images" on public.product_images;
 create policy "read images" on public.product_images for select to authenticated
-  using (public.is_admin() or exists (
+  using (public.is_admin() or public.is_member() and exists (
     select 1 from public.products p join public.collections c on c.id = p.collection_id
     where p.id = product_id and c.published));
 drop policy if exists "admin manages images" on public.product_images;
@@ -164,12 +192,16 @@ create table if not exists public.updates (
 
 create index if not exists updates_published_at_idx on public.updates (published_at desc);
 
+-- Optional link from an update to a collection ("Shop the collection" in the app).
+alter table public.updates add column if not exists collection_id uuid
+  references public.collections on delete set null;
+
 alter table public.updates enable row level security;
 grant select, insert, update, delete on public.updates to authenticated, service_role;
 
 drop policy if exists "read published updates" on public.updates;
 create policy "read published updates" on public.updates for select to authenticated
-  using (published or public.is_admin());
+  using ((published and public.is_member()) or public.is_admin());
 drop policy if exists "admin manages updates" on public.updates;
 create policy "admin manages updates" on public.updates for all to authenticated
   using (public.is_admin()) with check (public.is_admin());
@@ -189,6 +221,18 @@ create table if not exists public.shop_settings (
   updated_at timestamptz not null default now()
 );
 insert into public.shop_settings (id) values (1) on conflict (id) do nothing;
+-- Discount (%) on the products of a customer's first paid order. 0 = no welcome discount.
+alter table public.shop_settings add column if not exists first_order_discount int not null default 20;
+alter table public.shop_settings drop constraint if exists shop_settings_first_order_discount_check;
+alter table public.shop_settings add constraint shop_settings_first_order_discount_check
+  check (first_order_discount between 0 and 90);
+
+-- Only the discount percentage, for the app's sign-up screen (visitors can't read shop_settings).
+create or replace function public.first_order_discount()
+returns int language sql stable security definer set search_path = public as $$
+  select coalesce((select first_order_discount from shop_settings where id = 1), 0);
+$$;
+grant execute on function public.first_order_discount() to anon, authenticated;
 
 create sequence if not exists public.order_number_seq start 1001;
 
@@ -221,13 +265,23 @@ create table if not exists public.orders (
 -- Payments moved from Mollie to Stripe: rename/add the payment columns on existing databases.
 do $$
 begin
+  -- (Only for very old databases: mollie_payment_id is a real column again since Mollie came back.)
   if exists (select 1 from information_schema.columns
-             where table_schema = 'public' and table_name = 'orders' and column_name = 'mollie_payment_id') then
+             where table_schema = 'public' and table_name = 'orders' and column_name = 'mollie_payment_id')
+     and not exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'orders' and column_name = 'stripe_session_id') then
     alter table public.orders rename column mollie_payment_id to stripe_session_id;
   end if;
 end $$;
 alter table public.orders add column if not exists stripe_session_id text unique;
 alter table public.orders add column if not exists stripe_payment_intent text;
+-- First-order discount in euros (total = subtotal - discount + shipping_cost).
+alter table public.orders add column if not exists discount numeric(10,2) not null default 0;
+-- Which payment provider handled the order (Settings → Payments), and the Mollie payment (tr_…).
+alter table public.orders add column if not exists payment_provider text not null default 'stripe';
+alter table public.orders drop constraint if exists orders_payment_provider_check;
+alter table public.orders add constraint orders_payment_provider_check check (payment_provider in ('stripe', 'mollie'));
+alter table public.orders add column if not exists mollie_payment_id text unique;
 
 create table if not exists public.order_items (
   id uuid primary key default gen_random_uuid(),
@@ -256,7 +310,7 @@ grant select, insert, update, delete on public.shop_settings, public.orders, pub
 grant usage, select on sequence public.order_number_seq to service_role;
 
 drop policy if exists "read shop settings" on public.shop_settings;
-create policy "read shop settings" on public.shop_settings for select to authenticated using (true);
+create policy "read shop settings" on public.shop_settings for select to authenticated using (public.is_member());
 drop policy if exists "admin updates shop settings" on public.shop_settings;
 create policy "admin updates shop settings" on public.shop_settings for update to authenticated
   using (public.is_admin()) with check (public.is_admin());
@@ -294,7 +348,7 @@ grant select, insert, update, delete on public.product_stock to authenticated, s
 
 drop policy if exists "read stock" on public.product_stock;
 create policy "read stock" on public.product_stock for select to authenticated
-  using (public.is_admin() or exists (
+  using (public.is_admin() or public.is_member() and exists (
     select 1 from public.products p join public.collections c on c.id = p.collection_id
     where p.id = product_id and c.published));
 drop policy if exists "admin manages stock" on public.product_stock;
@@ -326,6 +380,136 @@ alter table public.products add column if not exists allow_logo boolean not null
 alter table public.products add column if not exists logo_fee numeric(10,2) not null default 0;
 alter table public.order_items add column if not exists logo_path text;       -- path in customer-logos
 alter table public.order_items add column if not exists logo_placement text;
+-- Where the customer put the logo: { image: <product-images path or null>, x, y, width, rotation },
+-- all relative to the photo (x/y = centre, 0–1; width = fraction of the photo width; rotation in degrees).
+alter table public.order_items add column if not exists logo_layout jsonb;
+
+-- ─────────────────────────────────────────────────────────────
+-- 2f. Getsuyoubi settings (dashboard → Settings)
+--     app_settings: company name, logos, colours. Public: the app's login screen and the
+--                   dashboard's login page need them before anyone is signed in.
+--     payment_settings: Stripe / Mollie keys. NOBODY can read this table except the Edge
+--                   Functions (service role). Admins write it with save_payment_settings()
+--                   and only see masked keys via payment_settings_status().
+-- ─────────────────────────────────────────────────────────────
+create table if not exists public.app_settings (
+  id int primary key default 1 check (id = 1),           -- exactly one row
+  company_name text not null default 'Getsuyoubi',
+  logo_path text,             -- main logo (paths in the product-images bucket, folder branding/)
+  logo_dark_path text,        -- optional light version of the logo for dark mode
+  icon_path text,             -- square icon: favicon, app icon
+  primary_color text,         -- '#rrggbb'; null = the built-in colours
+  accent_color text,
+  intro_logo_width int not null default 280,
+  login_logo_width int not null default 240,
+  header_logo_height int not null default 40,
+  updated_at timestamptz not null default now()
+);
+insert into public.app_settings (id) values (1) on conflict (id) do nothing;
+
+alter table public.app_settings drop constraint if exists app_settings_values_check;
+alter table public.app_settings add constraint app_settings_values_check check (
+  length(trim(company_name)) between 1 and 60
+  and (primary_color is null or primary_color ~ '^#[0-9a-fA-F]{6}$')
+  and (accent_color is null or accent_color ~ '^#[0-9a-fA-F]{6}$')
+  and intro_logo_width between 80 and 600
+  and login_logo_width between 80 and 480
+  and header_logo_height between 20 and 80
+);
+
+alter table public.app_settings enable row level security;
+grant select on public.app_settings to anon, authenticated;
+grant update on public.app_settings to authenticated;
+grant select, insert, update, delete on public.app_settings to service_role;
+
+drop policy if exists "read app settings" on public.app_settings;
+create policy "read app settings" on public.app_settings for select to anon, authenticated using (true);
+drop policy if exists "admin updates app settings" on public.app_settings;
+create policy "admin updates app settings" on public.app_settings for update to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+
+create table if not exists public.payment_settings (
+  id int primary key default 1 check (id = 1),
+  provider text not null default 'stripe' check (provider in ('stripe', 'mollie')),
+  stripe_publishable_key text,   -- pk_… (not needed for Stripe Checkout, kept for later use)
+  stripe_secret_key text,        -- sk_… / rk_…
+  stripe_webhook_secret text,    -- whsec_…
+  mollie_api_key text,           -- test_… / live_…
+  updated_at timestamptz not null default now()
+);
+insert into public.payment_settings (id) values (1) on conflict (id) do nothing;
+
+alter table public.payment_settings enable row level security;
+revoke all on public.payment_settings from anon, authenticated;
+grant select, insert, update, delete on public.payment_settings to service_role;
+-- No policies on purpose: signed-in users can't read or change this table directly.
+
+-- What the dashboard may see: the provider, the publishable key and masked secrets.
+create or replace function public.payment_settings_status()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  s payment_settings;
+  mask constant text := '…';
+begin
+  if not public.is_admin() then raise exception 'Only admins can see the payment settings.'; end if;
+  select * into s from payment_settings where id = 1;
+  return jsonb_build_object(
+    'provider', coalesce(s.provider, 'stripe'),
+    'stripe_publishable_key', s.stripe_publishable_key,
+    'stripe_secret_key', case when s.stripe_secret_key is null then null
+                              else left(s.stripe_secret_key, 8) || mask || right(s.stripe_secret_key, 4) end,
+    'stripe_webhook_secret', case when s.stripe_webhook_secret is null then null
+                              else left(s.stripe_webhook_secret, 6) || mask || right(s.stripe_webhook_secret, 4) end,
+    'mollie_api_key', case when s.mollie_api_key is null then null
+                              else left(s.mollie_api_key, 5) || mask || right(s.mollie_api_key, 4) end,
+    'updated_at', s.updated_at
+  );
+end $$;
+revoke execute on function public.payment_settings_status() from public, anon;
+grant execute on function public.payment_settings_status() to authenticated;
+
+-- Saves only the fields that are in p: a key with '' clears it, a missing key stays as it is.
+-- e.g. select save_payment_settings('{"provider":"mollie","mollie_api_key":"test_…"}');
+create or replace function public.save_payment_settings(p jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare
+  v text;
+begin
+  if not public.is_admin() then raise exception 'Only admins can change the payment settings.'; end if;
+  insert into payment_settings (id) values (1) on conflict (id) do nothing;
+
+  if p ? 'provider' then
+    if p->>'provider' not in ('stripe', 'mollie') then raise exception 'Choose Stripe or Mollie.'; end if;
+    update payment_settings set provider = p->>'provider' where id = 1;
+  end if;
+  if p ? 'stripe_publishable_key' then
+    v := nullif(trim(p->>'stripe_publishable_key'), '');
+    if v is not null and v !~ '^pk_(test|live)_[A-Za-z0-9]+$' then
+      raise exception 'The Stripe publishable key starts with pk_test_ or pk_live_.'; end if;
+    update payment_settings set stripe_publishable_key = v where id = 1;
+  end if;
+  if p ? 'stripe_secret_key' then
+    v := nullif(trim(p->>'stripe_secret_key'), '');
+    if v is not null and v !~ '^(sk|rk)_(test|live)_[A-Za-z0-9]+$' then
+      raise exception 'The Stripe secret key starts with sk_test_ or sk_live_ (or rk_ for a restricted key).'; end if;
+    update payment_settings set stripe_secret_key = v where id = 1;
+  end if;
+  if p ? 'stripe_webhook_secret' then
+    v := nullif(trim(p->>'stripe_webhook_secret'), '');
+    if v is not null and v !~ '^whsec_[A-Za-z0-9+/=]+$' then
+      raise exception 'The Stripe webhook signing secret starts with whsec_.'; end if;
+    update payment_settings set stripe_webhook_secret = v where id = 1;
+  end if;
+  if p ? 'mollie_api_key' then
+    v := nullif(trim(p->>'mollie_api_key'), '');
+    if v is not null and v !~ '^(test|live)_[A-Za-z0-9]+$' then
+      raise exception 'The Mollie API key starts with test_ or live_.'; end if;
+    update payment_settings set mollie_api_key = v where id = 1;
+  end if;
+  update payment_settings set updated_at = now() where id = 1;
+end $$;
+revoke execute on function public.save_payment_settings(jsonb) from public, anon;
+grant execute on function public.save_payment_settings(jsonb) to authenticated;
 
 -- ─────────────────────────────────────────────────────────────
 -- 3. Image storage: public bucket, only admins may upload / replace / delete
@@ -345,7 +529,8 @@ on conflict (id) do update
 
 drop policy if exists "customer uploads own logo" on storage.objects;
 create policy "customer uploads own logo" on storage.objects for insert to authenticated
-  with check (bucket_id = 'customer-logos' and (storage.foldername(name))[1] = auth.uid()::text);
+  with check (bucket_id = 'customer-logos' and (storage.foldername(name))[1] = auth.uid()::text
+              and public.is_member());
 drop policy if exists "read own logos" on storage.objects;
 create policy "read own logos" on storage.objects for select to authenticated
   using (bucket_id = 'customer-logos'

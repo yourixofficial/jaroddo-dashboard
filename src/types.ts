@@ -7,7 +7,10 @@ export interface Profile {
   email: string | null;
   full_name: string | null;
   role: Role;
+  /** False when blocked, and while a new sign-up waits for approval. */
   active: boolean;
+  /** False while an account the customer created in the app waits for an admin. */
+  approved: boolean;
   created_at: string;
 }
 
@@ -35,6 +38,8 @@ export interface Update {
   /** Path inside the product-images bucket. */
   image: string | null;
   author: string;
+  /** Collection the update links to in the app, or null. */
+  collection_id: string | null;
   published: boolean;
   published_at: string | null;
   created_at: string;
@@ -89,7 +94,22 @@ export interface OrderItem {
   quantity: number;
   /** Path in the private customer-logos bucket. */
   logo_path: string | null;
+  /** Only on orders from before free placement. */
   logo_placement: string | null;
+  logo_layout: LogoLayout | null;
+}
+
+/** Where the customer put their logo, relative to the product photo (same as in the app). */
+export interface LogoLayout {
+  /** Path of the product photo in product-images, or null for a product without photos. */
+  image: string | null;
+  /** Centre of the logo, 0–1 from the left / top edge of the photo. */
+  x: number;
+  y: number;
+  /** Logo width as a fraction of the photo width. */
+  width: number;
+  /** Clockwise, in degrees. */
+  rotation: number;
 }
 
 export interface Order {
@@ -107,10 +127,14 @@ export interface Order {
   country: string | null;
   note: string | null;
   subtotal: number;
+  /** First-order discount in euros (total = subtotal - discount + shipping_cost). */
+  discount: number;
   shipping_cost: number;
   total: number;
+  payment_provider: 'stripe' | 'mollie';
   stripe_session_id: string | null;
   stripe_payment_intent: string | null;
+  mollie_payment_id: string | null;
   payment_method: string | null;
   created_at: string;
   paid_at: string | null;
@@ -125,5 +149,35 @@ export interface ShopSettings {
   free_shipping_from: number | null;
   pickup_enabled: boolean;
   pickup_address: string;
+  /** % off the products of a customer's first paid order; 0 = off. */
+  first_order_discount: number;
   updated_at: string;
+}
+
+/** Getsuyoubi branding (dashboard → Settings). Readable by everyone, also before signing in. */
+export interface AppSettings {
+  id: number;
+  company_name: string;
+  /** Paths in the product-images bucket (folder branding/). */
+  logo_path: string | null;
+  logo_dark_path: string | null;
+  icon_path: string | null;
+  /** '#rrggbb', or null for the built-in colours. */
+  primary_color: string | null;
+  accent_color: string | null;
+  /** Pixels. */
+  intro_logo_width: number;
+  login_logo_width: number;
+  header_logo_height: number;
+  updated_at: string;
+}
+
+/** What payment_settings_status() returns: secrets are masked ("sk_live_…1234"). */
+export interface PaymentSettingsStatus {
+  provider: 'stripe' | 'mollie';
+  stripe_publishable_key: string | null;
+  stripe_secret_key: string | null;
+  stripe_webhook_secret: string | null;
+  mollie_api_key: string | null;
+  updated_at: string | null;
 }

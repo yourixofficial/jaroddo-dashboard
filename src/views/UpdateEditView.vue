@@ -29,7 +29,7 @@
             </label>
             <label class="field">
               <span>Author</span>
-              <input v-model.trim="form.author" class="input" required placeholder="Studio JaRoddo" />
+              <input v-model.trim="form.author" class="input" required :placeholder="companyName" />
             </label>
           </div>
 
@@ -43,6 +43,20 @@
             <span>Article</span>
             <textarea v-model="form.body" class="input body" placeholder="The full story…" />
             <span class="hint">Leave an empty line between paragraphs.</span>
+          </label>
+
+          <label class="field">
+            <span>Linked collection <span class="muted">(optional)</span></span>
+            <select v-model="form.collection_id" class="input">
+              <option :value="null">No link</option>
+              <option v-for="c in collections" :key="c.id" :value="c.id">
+                {{ c.title }}{{ c.published ? '' : ' (draft)' }}
+              </option>
+            </select>
+            <span v-if="linkedDraft" class="hint warn">
+              This collection is still a draft. Customers will only see the link once it's published.
+            </span>
+            <span v-else class="hint">Shows a button in the app that opens this collection.</span>
           </label>
 
           <label class="check">
@@ -73,13 +87,14 @@
 </template>
 
 <script setup lang="ts">
+import { companyName } from '@/lib/branding';
 import { computed, reactive, ref, watch } from 'vue';
 import { RouterLink, useRouter } from 'vue-router';
 import ImageUpload from '@/components/ImageUpload.vue';
 import { supabase } from '@/lib/supabase';
 import { removeImages } from '@/lib/storage';
 import { errorMessage, formatDate } from '@/lib/format';
-import { UPDATE_CATEGORIES, type Update, type UpdateCategory } from '@/types';
+import { UPDATE_CATEGORIES, type Collection, type Update, type UpdateCategory } from '@/types';
 
 const props = defineProps<{ id: string }>();
 const router = useRouter();
@@ -89,10 +104,11 @@ const isNew = computed(() => props.id === 'new');
 const EMPTY = {
   title: '',
   category: 'News' as UpdateCategory,
-  author: 'Studio JaRoddo',
+  author: companyName.value,
   summary: '',
   body: '',
   image: null as string | null,
+  collection_id: null as string | null,
   published: false,
 };
 const form = reactive({ ...EMPTY });
@@ -103,6 +119,18 @@ const saving = ref(false);
 const uploading = ref(false);
 const saved = ref(false);
 const error = ref('');
+const collections = ref<Pick<Collection, 'id' | 'title' | 'published'>[]>([]);
+const linkedDraft = computed(() =>
+  collections.value.some((c) => c.id === form.collection_id && !c.published));
+
+async function loadCollections() {
+  const { data } = await supabase
+    .from('collections')
+    .select('id, title, published')
+    .order('created_at', { ascending: false });
+  collections.value = data ?? [];
+}
+loadCollections();
 
 async function load() {
   error.value = '';
@@ -127,6 +155,7 @@ async function load() {
       summary: u.summary,
       body: u.body,
       image: u.image,
+      collection_id: u.collection_id ?? null,
       published: u.published,
     });
     publishedAt.value = u.published_at;
@@ -183,6 +212,7 @@ async function remove() {
 .layout { display: grid; gap: 32px; grid-template-columns: 1fr 300px; align-items: start; }
 .layout :deep(.preview) { max-width: 300px; }
 textarea.summary { min-height: 72px; }
+.hint.warn { color: var(--tan-strong); }
 textarea.body { min-height: 260px; }
 
 @media (max-width: 760px) {

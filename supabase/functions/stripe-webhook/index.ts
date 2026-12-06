@@ -4,7 +4,8 @@
 // checked with the webhook signing secret, so nobody else can mark an order as paid.
 //
 // IMPORTANT: deploy with "Enforce JWT verification" turned OFF — Stripe can't send a Supabase login.
-// Secrets: STRIPE_SECRET_KEY (same as create-payment) and STRIPE_WEBHOOK_SECRET (whsec_…).
+// Keys: dashboard → Settings → Payments (Stripe secret key + webhook signing secret whsec_…).
+// Fallback for older setups, Edge Functions → Secrets: STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET.
 // Stripe dashboard → Developers → Webhooks → endpoint URL:
 //   https://<project>.supabase.co/functions/v1/stripe-webhook
 // Events: checkout.session.completed, checkout.session.async_payment_succeeded,
@@ -13,9 +14,6 @@
 import Stripe from 'npm:stripe@17';
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const stripe = new Stripe(Deno.env.get('STRIPE_SECRET_KEY') ?? '', {
-  httpClient: Stripe.createFetchHttpClient(),
-});
 const cryptoProvider = Stripe.createSubtleCryptoProvider();
 
 const db = createClient(
@@ -27,7 +25,7 @@ const db = createClient(
 const UNPAID = ['pending', 'failed', 'canceled', 'expired'];
 
 /** "card", or the wallet used with it ("apple_pay"), "ideal", "bancontact", … */
-async function paymentMethodOf(paymentIntentId: string | null): Promise<string | null> {
+async function paymentMethodOf(stripe: Stripe, paymentIntentId: string | null): Promise<string | null> {
   if (!paymentIntentId) return null;
   try {
     const pi = await stripe.paymentIntents.retrieve(paymentIntentId, { expand: ['payment_method'] });
@@ -39,7 +37,7 @@ async function paymentMethodOf(paymentIntentId: string | null): Promise<string |
   }
 }
 
-async function markPaid(session: Stripe.Checkout.Session): Promise<void> {
+async function markPaid(stripe: Stripe, session: Stripe.Checkout.Session): Promise<void> {
   const { data: order } = await db
     .from('orders').select('id, status, total').eq('stripe_session_id', session.id).maybeSingle();
   if (!order || !UNPAID.includes(order.status)) return; // Unknown, or already paid/shipped.
@@ -56,7 +54,7 @@ async function markPaid(session: Stripe.Checkout.Session): Promise<void> {
     status: 'paid',
     paid_at: new Date().toISOString(),
     stripe_payment_intent: paymentIntent,
-    payment_method: await paymentMethodOf(paymentIntent),
+    payment_method: await paymentMethodOf(stripe, paymentIntent),
   }).eq('id', order.id).in('status', UNPAID).select('id');
   if (error) throw error;
   // Only the request that actually marked it paid takes the items out of stock (Stripe may retry).
@@ -75,12 +73,22 @@ async function markUnpaid(session: Stripe.Checkout.Session, status: 'failed' | '
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
 
+  const { data: keys } = await db
+    .from('payment_settings').select('stripe_secret_key, stripe_webhook_secret').eq('id', 1).maybeSingle();
+  const secretKey = keys?.stripe_secret_key || Deno.env.get('STRIPE_SECRET_KEY') || '';
+  const webhookSecret = keys?.stripe_webhook_secret || Deno.env.get('STRIPE_WEBHOOK_SECRET') || '';
+  if (!secretKey || !webhookSecret) {
+    console.error('Stripe keys missing: add them in the dashboard → Settings → Payments');
+    return new Response('Not configured', { status: 500 });
+  }
+  const stripe = new Stripe(secretKey, { httpClient: Stripe.createFetchHttpClient() });
+
   const signature = req.headers.get('Stripe-Signature');
   const body = await req.text();
   let event: Stripe.Event;
   try {
     event = await stripe.webhooks.constructEventAsync(
-      body, signature ?? '', Deno.env.get('STRIPE_WEBHOOK_SECRET') ?? '', undefined, cryptoProvider,
+      body, signature ?? '', webhookSecret, undefined, cryptoProvider,
     );
   } catch (err) {
     console.error('Invalid webhook signature', err);
@@ -92,10 +100,10 @@ Deno.serve(async (req) => {
     switch (event.type) {
       case 'checkout.session.completed':
         // Cards and iDEAL are paid straight away; slower methods report back via async_payment_*.
-        if (session.payment_status === 'paid') await markPaid(session);
+        if (session.payment_status === 'paid') await markPaid(stripe, session);
         break;
       case 'checkout.session.async_payment_succeeded':
-        await markPaid(session);
+        await markPaid(stripe, session);
         break;
       case 'checkout.session.async_payment_failed':
         await markUnpaid(session, 'failed');

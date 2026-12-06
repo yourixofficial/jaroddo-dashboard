@@ -3,7 +3,7 @@
     <header class="page-header">
       <div>
         <h1>Orders</h1>
-        <p class="muted">Orders placed in the app. Payments are handled by Stripe; paid orders are ready to ship or hand over.</p>
+        <p class="muted">Orders placed in the app. Payments are handled by Stripe or Mollie (see Settings); paid orders are ready to ship or hand over.</p>
       </div>
     </header>
 
@@ -52,7 +52,7 @@
     <section class="section">
       <div class="section-header">
         <div>
-          <h2>Shipping &amp; pickup</h2>
+          <h2>Shipping, pickup &amp; discount</h2>
           <p class="muted small">Used by the app's checkout. Changes apply to new orders straight away.</p>
         </div>
       </div>
@@ -65,9 +65,14 @@
           <label class="field">
             <span>Free shipping from (€)</span>
             <input v-model="settingsForm.freeFrom" class="input" inputmode="decimal" placeholder="Leave empty for never" />
-            <span class="hint">Order subtotal at which shipping becomes free.</span>
+            <span class="hint">Order subtotal (after any discount) at which shipping becomes free.</span>
           </label>
         </div>
+        <label class="field discount">
+          <span>First-order discount (%)</span>
+          <input v-model="settingsForm.discount" class="input" inputmode="numeric" placeholder="0" />
+          <span class="hint">Off the products (not shipping) of a customer's first paid order. 0 = no discount.</span>
+        </label>
         <label class="check">
           <input v-model="settingsForm.pickup" type="checkbox" />
           Customers can pick up their order
@@ -117,7 +122,7 @@ const visible = computed(() => {
   }
 });
 
-const settingsForm = ref<{ fee: string; freeFrom: string; pickup: boolean; address: string } | null>(null);
+const settingsForm = ref<{ fee: string; freeFrom: string; pickup: boolean; address: string; discount: string } | null>(null);
 const savingSettings = ref(false);
 const settingsError = ref('');
 const settingsSaved = ref(false);
@@ -142,6 +147,7 @@ onMounted(async () => {
       freeFrom: toInput(s?.free_shipping_from ?? null),
       pickup: s?.pickup_enabled ?? true,
       address: s?.pickup_address ?? '',
+      discount: String(s?.first_order_discount ?? 0),
     };
   }
 });
@@ -155,6 +161,8 @@ async function saveSettings() {
   const freeFrom = parsePrice(f.freeFrom);
   if (fee === null || Number.isNaN(fee) || fee < 0) { settingsError.value = 'Enter a valid shipping fee, e.g. 6,95.'; return; }
   if (freeFrom !== null && (Number.isNaN(freeFrom) || freeFrom < 0)) { settingsError.value = 'Enter a valid amount for free shipping, or leave it empty.'; return; }
+  const discount = f.discount.trim() === '' ? 0 : Number(f.discount.trim());
+  if (!Number.isInteger(discount) || discount < 0 || discount > 90) { settingsError.value = 'Enter a discount between 0 and 90 (whole percent).'; return; }
 
   savingSettings.value = true;
   const { error: err } = await supabase.from('shop_settings').update({
@@ -162,6 +170,7 @@ async function saveSettings() {
     free_shipping_from: freeFrom,
     pickup_enabled: f.pickup,
     pickup_address: f.address.trim(),
+    first_order_discount: discount,
     updated_at: new Date().toISOString(),
   }).eq('id', 1);
   savingSettings.value = false;
@@ -171,6 +180,7 @@ async function saveSettings() {
 </script>
 
 <style scoped>
+.discount { max-width: 260px; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
 .count {
   margin-left: 4px; padding: 0 6px; border-radius: 999px;

@@ -6,7 +6,8 @@
 // Replaces the separate invite-user function from the original setup.
 //
 // Body: { action: 'create', email, full_name?, role?, password? }   no password → invitation email
-//       { action: 'update', id, full_name?, role?, active?, password? }
+//       { action: 'update', id, full_name?, role?, active?, password? }   active: true also approves
+//                                                                          an account that signed up in the app
 //       { action: 'delete', id }
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -90,6 +91,8 @@ Deno.serve(async (req) => {
         full_name: fullName || null,
         role: role ?? 'customer',
         active: true,
+        // Made by an admin, so no approval needed (the sign-up trigger already made a pending row).
+        approved: true,
       });
       if (profileError) {
         // Don't leave a login behind without a profile.
@@ -118,6 +121,8 @@ Deno.serve(async (req) => {
       if (fullName !== undefined) changes.full_name = fullName || null;
       if (role) changes.role = role;
       if (active !== undefined) changes.active = active;
+      // Activating an account that signed up in the app is how an admin approves it.
+      if (active === true) changes.approved = true;
       if (Object.keys(changes).length) {
         const { error } = await admin.from('profiles').update(changes).eq('id', id);
         if (error) return json({ error: error.message }, 500);

@@ -23,11 +23,13 @@
       </button>
       <button class="btn btn-ghost btn-sm" type="button" :disabled="loading" @click="forgot">Forgot password?</button>
     </form>
+    <p class="powered muted small">Powered by {{ PLATFORM_NAME }}</p>
   </div>
 </template>
 
 <script setup lang="ts">
 import BrandLogo from '@/components/BrandLogo.vue';
+import { PLATFORM_NAME } from '@/lib/branding';
 import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuth } from '@/lib/auth';
@@ -78,7 +80,8 @@ async function forgot() {
 </script>
 
 <style scoped>
-.login { min-height: 100vh; display: grid; place-items: center; padding: 16px; }
+.login { min-height: 100vh; display: grid; place-items: center; align-content: center; gap: 16px; padding: 16px; }
+.powered { margin: 0; letter-spacing: 0.04em; }
 form { width: min(380px, 100%); padding: 32px; }
 .brand { text-align: center; margin-bottom: 8px; }
 .brand p { margin: 4px 0 0; letter-spacing: 0.1em; text-transform: uppercase; }

@@ -17,6 +17,7 @@ const router = createRouter({
     { path: '/orders', name: 'orders', component: () => import('@/views/OrdersView.vue') },
     { path: '/orders/:id', name: 'order', component: () => import('@/views/OrderView.vue'), props: true },
     { path: '/users', name: 'users', component: () => import('@/views/UsersView.vue') },
+    { path: '/settings', name: 'settings', component: () => import('@/views/SettingsView.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/collections' },
   ],
 });
